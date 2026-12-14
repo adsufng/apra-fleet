@@ -267,6 +267,70 @@ describe('apra-fleet-eft.2.3 / eft.37.1: running/ -> old_runs/ layout under the 
     });
 });
 
+describe('terminal status of workflows that return normally', () => {
+    const script = fixture('test-end-event-result.mjs');
+
+    test('a returned failure reaches the viewer and the saved run with its result intact', async () => {
+        const env = { ...process.env, APRA_FLEET_DATA_DIR: dataDir };
+        const runId = 'returned-failure';
+        const wf = new FleetWorkflow(createMockFleetApi());
+        const server = createDashboardViewer(wf, { port: 0, env, runId });
+        const result = { status: 'failed', notes: 'Validation failed' };
+        const events = [];
+        wf.on('end', (event) => events.push(event));
+
+        await withServer(server, async (port) => {
+            assert.strictEqual(await new WorkflowEngine(wf).executeFile(script, { result }), result);
+            assert.strictEqual(events.length, 1);
+            assert.strictEqual(events[0].status, 'failed');
+            assert.strictEqual(events[0].result, result);
+            const saved = JSON.parse(fs.readFileSync(getTerminalRunStatePath(runId, env), 'utf-8'));
+            assert.deepStrictEqual(saved.result, result);
+            for (const state of [saved, saved.summary, JSON.parse(await httpGet(port, '/state'))]) {
+                assert.strictEqual(state.status, 'failed');
+                assert.strictEqual(state.terminalReason, 'failed');
+            }
+        });
+    });
+
+    for (const batch of ['sequential', 'pipeline', 'parallel']) {
+        test(`${batch} keeps partial results and reports a failed run with continueOnError`, async () => {
+            const wf = new FleetWorkflow(createMockFleetApi());
+            let end;
+            wf.once('end', (event) => { end = event; });
+            const result = await new WorkflowEngine(wf).executeFile(script, { batch });
+            assert.deepStrictEqual(result.items, [null, 'echo: hello']);
+            assert.strictEqual(end.status, 'failed');
+            assert.strictEqual(end.result, result);
+        });
+    }
+
+    test('an explicit outcome takes precedence over skipped items', async () => {
+        const wf = new FleetWorkflow(createMockFleetApi());
+        const engine = new WorkflowEngine(wf);
+        const statuses = [];
+        wf.on('end', (event) => statuses.push(event.status));
+        for (const status of ['success', 'success-with-warnings', 'cancelled']) {
+            await engine.executeFile(script, { batch: 'parallel', result: { status } });
+        }
+        await engine.executeFile(script, { result: { status: 'incomplete' } });
+        assert.deepStrictEqual(statuses, ['success', 'success', 'cancelled', 'failed']);
+    });
+
+    test('skipped items do not affect another run on the same workflow', async () => {
+        const wf = new FleetWorkflow(createMockFleetApi());
+        const engine = new WorkflowEngine(wf);
+        const outcomes = new Map();
+        wf.on('end', ({ result, status }) => outcomes.set(result, status));
+        const [partial, clean] = await Promise.all([
+            engine.executeFile(script, { batch: 'parallel' }),
+            engine.executeFile(fixture('test-end-event-success.mjs'))
+        ]);
+        assert.strictEqual(outcomes.get(partial), 'failed');
+        assert.strictEqual(outcomes.get(clean), 'success');
+    });
+});
+
 describe('apra-fleet-eft.2.2: persist on every activity/phase/state event and enrich the state file', () => {
     test('the persisted file is enriched with runId, args, result, startedAt/updatedAt/endedAt, terminalReason', async () => {
         const env = { ...process.env, APRA_FLEET_DATA_DIR: dataDir };

@@ -68,7 +68,8 @@ verdict/prUrl in its result).
 
 - Core stops minting or copying `verdict`/`prUrl`. Instead:
   - `state.result = res.result` is stored WHOLESALE and opaquely at
-    completion (core knows nothing about its keys).
+    completion. The engine recognizes the optional generic `status`
+    field described in the workflow guide. Domain fields stay opaque.
   - The generic page renders `state.result`'s scalar (string/number/
     boolean/null) top-level fields as a plain key/value "Result" strip --
     every workflow gets result display for free, no registration needed.

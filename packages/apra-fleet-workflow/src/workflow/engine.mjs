@@ -5,6 +5,19 @@ import { randomUUID } from 'crypto';
 import { VettingEngine } from './vetting.mjs';
 import { JournalWriter, loadJournal, resolveJournalWritePath } from './journal.mjs';
 
+// A workflow can report its final outcome after recovering from an item
+// failure. Only use continueOnError failures as a fallback for undeclared runs.
+function returnedStatus(result, hadItemFailure) {
+    switch (result?.status) {
+        case 'incomplete':
+        case 'failed': return 'failed';
+        case 'cancelled': return 'cancelled';
+        case 'success':
+        case 'success-with-warnings': return 'success';
+        default: return hadItemFailure ? 'failed' : 'success';
+    }
+}
+
 /**
  * Loads and runs user-authored workflow scripts.
  *
@@ -154,11 +167,14 @@ export class WorkflowEngine {
             await journalWriter.writeRunStart({ scriptPath: fullPath, args });
         }
 
-        let status = 'success';
+        let hadItemFailure = false;
+        const onItemFailure = () => { hadItemFailure = true; };
+        let status;
         let result;
         let error;
         try {
-            result = await this.wf.runWithContext(args, entry, { runId, journalEnabled, replay });
+            result = await this.wf.runWithContext(args, entry, { runId, journalEnabled, replay, onItemFailure });
+            status = returnedStatus(result, hadItemFailure);
             return result;
         } catch (err) {
             console.error('[WorkflowEngine] Execution Failed:', err);
@@ -169,7 +185,7 @@ export class WorkflowEngine {
             this.wf.emit('end', {
                 runId,
                 status,
-                result: status === 'success' ? result : undefined,
+                result,
                 error: error
                     ? { message: error.message, code: error.code, name: error.name }
                     : undefined

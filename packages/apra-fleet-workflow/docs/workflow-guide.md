@@ -77,6 +77,13 @@ to a failed or cancelled run programmatically. It also emits an `end` event on t
 `FleetWorkflow` instance (`status: 'success' | 'failed' | 'cancelled'`) regardless of outcome
 -- this is what the dashboard viewer listens for to leave its "running" state.
 
+A script can also return `{ status: 'failed' }` or `{ status: 'cancelled' }` without
+throwing. `executeFile()` resolves with the original result and the `end` event reports
+that status. A result of `{ status: 'incomplete' }` maps to `failed`.
+If `continueOnError` skipped a failed item, the run defaults to `failed`. A script that
+recovered can return `status: 'success'` or `status: 'success-with-warnings'` to mark
+the run successful. The full result stays available in `state.result`.
+
 ### Watching a run live: the dashboard viewer
 
 ```javascript

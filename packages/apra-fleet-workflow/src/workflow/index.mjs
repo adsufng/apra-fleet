@@ -2011,6 +2011,7 @@ export class FleetWorkflow extends EventEmitter {
                     err.partialResults = results.slice();
                     throw err;
                 }
+                this._store()?.onItemFailure?.();
                 results.push(null);
             }
         }
@@ -2063,6 +2064,7 @@ export class FleetWorkflow extends EventEmitter {
                     err.partialResults = results.slice();
                     throw err;
                 }
+                this._store()?.onItemFailure?.();
                 results.push(null);
             }
         }
@@ -2121,6 +2123,7 @@ export class FleetWorkflow extends EventEmitter {
                     if (!opts.continueOnError) {
                         throw err;
                     }
+                    parentStore?.onItemFailure?.();
                     return null;
                 }
             };
@@ -2318,7 +2321,8 @@ export class FleetWorkflow extends EventEmitter {
      * @param {(context: object) => Promise<any>} entryFn - The workflow
      *   script's entry point (`main`/`run`/`default`), called with this run's
      *   context object.
-     * @param {{ runId?: string, journalEnabled?: boolean, replay?: {completedByKey: Map<string,object>, diverged: boolean} }} [opts] -
+     * @param {{ runId?: string, onItemFailure?: () => void, journalEnabled?: boolean, replay?: {completedByKey: Map<string,object>, diverged: boolean} }} [opts] -
+     *   `onItemFailure` reports items skipped by `continueOnError` to this run's engine.
      *   (apra-fleet-unw.10) `runId`: optional caller-supplied run id, so
      *   `WorkflowEngine.executeFile()` can know the run's id up front (to
      *   attach it to the `end` event it emits from its own try/finally)
@@ -2368,6 +2372,7 @@ export class FleetWorkflow extends EventEmitter {
             group: null,
             budget,
             signal: controller.signal,
+            onItemFailure: opts.onItemFailure,
             // (apra-fleet-unw.11, F6 / apra-fleet-unw2.14, N6) Per-run
             // activity sequencing for deterministic replay keys.
             //

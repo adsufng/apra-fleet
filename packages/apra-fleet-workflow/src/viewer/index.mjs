@@ -1471,8 +1471,8 @@ export function createDashboardViewer(workflow, opts = {}) {
         state.stats.durationMs = Date.now() - state.stats.startTime;
         // apra-fleet-eft.2.2/eft.37.3: enrich the terminal state with
         // whatever the workflow script's own return value surfaced --
-        // stored WHOLESALE and opaquely as `state.result` (core never reads
-        // or names individual keys inside it; a non-se workflow may return
+        // stored WHOLESALE and opaquely as `state.result` (the viewer never
+        // derives the run status from it; a non-se workflow may return
         // anything JSON-shaped here, or nothing at all).
         state.result = (res.result !== undefined) ? res.result : state.result;
         state.endedAt = nowIso();
